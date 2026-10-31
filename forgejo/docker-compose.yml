@@ -13,6 +13,10 @@ services:
       - ./custom/public:/data/gitea/public
     environment:
       - FORGEJO__DEFAULT__APP_NAME=J-GIT
+      # Public address (set in forgejo/.env). Used for clone links shown to students.
+      - FORGEJO__server__ROOT_URL=${FORGEJO_PUBLIC_URL:-http://localhost:3000/}
+      - FORGEJO__server__DOMAIN=${FORGEJO_DOMAIN:-localhost}
+      - FORGEJO__server__DISABLE_SSH=true   # students use HTTPS + Git token
       # Accounts are created ONLY by the J-GIT server (via the admin API), not on Forgejo's own page.
       - FORGEJO__service__DISABLE_REGISTRATION=true
       - FORGEJO__service__DEFAULT_KEEP_EMAIL_PRIVATE=true

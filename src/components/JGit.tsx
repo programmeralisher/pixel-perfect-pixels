@@ -5,6 +5,8 @@ import { BASE, api, ago, box, btn, btnGreen, enc, input, raw, type Repo } from "
 import JGitPulls from "./JGitPulls";
 import JGitBranches from "./JGitBranches";
 import JGitGuide from "./JGitGuide";
+import AppMenu, { EmailBadge } from "./AppMenu";
+import JGitSidebar, { type SideActive } from "./JGitSidebar";
 import { Profile, RepoAbout } from "./JGitShowcase";
 
 // Tiny inline icons (no icon-library import, keeps the dev server fast)
@@ -38,6 +40,13 @@ export default function JGit() {
   const [profile, setProfile] = useState<string | null>(null);
   const [gitTok, setGitTok] = useState<{ username: string; token: string } | null>(null);
   const [gitErr, setGitErr] = useState("");
+  const [mode, setMode] = useState<"mine" | "explore">("explore");
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => { if (token) setMode("mine"); }, [!!token]);
+
+  const goList = (m: "mine" | "explore") => { setMode(m); setRepo(null); setProfile(null); setDrawer(false); };
+  const openRepo = (r: Repo) => { setProfile(null); setRepo(r); setDrawer(false); };
+  const active: SideActive = profile ? "profile" : repo ? "repo" : mode;
 
   useEffect(() => {
     const apply = (s: { access_token: string; user: { email?: string } } | null) => {
@@ -58,48 +67,76 @@ export default function JGit() {
     try { setGitTok(await createGitToken({ data: { token } })); } catch (e: any) { setGitErr(e.message); }
   };
 
+  const side = (
+    <JGitSidebar
+      token={token}
+      active={active}
+      current={repo?.full_name ?? ""}
+      onMine={() => goList("mine")}
+      onExplore={() => goList("explore")}
+      onProfile={() => { setDrawer(false); openMine(); }}
+      onOpenRepo={openRepo}
+    />
+  );
+
   return (
-    <div className="fixed inset-0 overflow-auto bg-[#0d1117] pb-24 font-sans text-[#e6edf3]">
-      <header className="flex items-center gap-4 border-b border-[#30363d] bg-[#161b22] px-6 py-3">
-        <button onClick={() => { setRepo(null); setProfile(null); }} className="flex items-center gap-2 text-lg font-semibold">
+    <div className="fixed inset-0 flex flex-col bg-[#0d1117] font-sans text-[#e6edf3]">
+      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-[#30363d] bg-[#161b22] px-4 py-3 sm:px-6">
+        <button onClick={() => setDrawer(true)} aria-label="Open menu" className="rounded-md border border-[#363b42] px-2.5 py-1 text-lg leading-none lg:hidden">☰</button>
+        <button onClick={() => goList(token ? "mine" : "explore")} className="flex items-center gap-2 text-lg font-semibold">
           <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="#2f81f7" strokeWidth="2" strokeLinecap="round"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="9" r="2" /><path d="M6 7v10M18 11c0 4-12 2-12 6" /></svg>
           J-GIT
         </button>
-        {repo && <span className="text-sm text-[#8b949e]">/ {repo.full_name}</span>}
+        {repo && <span className="hidden text-sm text-[#8b949e] sm:inline">/ {repo.full_name}</span>}
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden text-xs text-[#8b949e] sm:inline">{email || "Not signed in (public repos only)"}</span>
-          {token && <button onClick={openMine} className={btn}>My profile</button>}
-          {token && <button onClick={makeGitToken} className={btn}><KeyRound size={14} /> Git token</button>}
-          {token && <button onClick={() => supabase.auth.signOut()} className={btn}>Sign out</button>}
+          {token && <button onClick={makeGitToken} className={btn}><KeyRound size={14} /> <span className="hidden sm:inline">Git token</span></button>}
+          <AppMenu current="git" email={email} avatar={<EmailBadge email={email} size={34} />} extra={token ? [{ label: "My profile", onClick: openMine }] : []} />
         </div>
       </header>
-      {(gitTok || gitErr) && (
-        <div className="mx-auto mt-4 max-w-5xl px-6">
-          <div className={`${box} space-y-2 p-4 text-sm`}>
-            {gitErr ? <p className="text-[#ff7b72]">{gitErr}</p> : gitTok && (
-              <>
-                <p className="text-[#8b949e]">Use this when <code>git push</code> asks for credentials. Copy it now, it is shown only once.</p>
-                <p>Username: <code className="rounded bg-[#161b22] px-2 py-0.5">{gitTok.username}</code></p>
-                <p>Password: <code className="break-all rounded bg-[#161b22] px-2 py-0.5">{gitTok.token}</code></p>
-              </>
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-[#30363d] lg:block">{side}</aside>
+        <div className="min-w-0 flex-1 overflow-y-auto pb-24">
+          {(gitTok || gitErr) && (
+            <div className="mx-auto mt-4 max-w-5xl px-4 sm:px-6">
+              <div className={`${box} space-y-2 p-4 text-sm`}>
+                {gitErr ? <p className="text-[#ff7b72]">{gitErr}</p> : gitTok && (
+                  <>
+                    <p className="text-[#8b949e]">Use this when <code>git push</code> asks for credentials. Copy it now, it is shown only once.</p>
+                    <p>Username: <code className="rounded bg-[#161b22] px-2 py-0.5">{gitTok.username}</code></p>
+                    <p>Password: <code className="break-all rounded bg-[#161b22] px-2 py-0.5">{gitTok.token}</code></p>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+          <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+            {profile ? (
+              <Profile name={profile} token={token} onOpen={openRepo} />
+            ) : repo ? (
+              <RepoView repo={repo} token={token} onProfile={(u) => { setRepo(null); setProfile(u); }} />
+            ) : (
+              <RepoList token={token} onOpen={setRepo} mode={mode} onMode={setMode} />
             )}
+          </main>
+        </div>
+      </div>
+      {drawer && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setDrawer(false)} />
+          <div className="absolute inset-y-0 left-0 w-72 max-w-[85%] overflow-y-auto border-r border-[#30363d] bg-[#0d1117]">
+            <div className="flex items-center justify-between border-b border-[#30363d] px-4 py-3">
+              <span className="text-lg font-semibold">J-GIT</span>
+              <button onClick={() => setDrawer(false)} aria-label="Close menu" className="text-xl text-[#8b949e]">✕</button>
+            </div>
+            {side}
           </div>
         </div>
       )}
-      <main className="mx-auto max-w-5xl px-6 py-6">
-        {profile ? (
-          <Profile name={profile} token={token} onOpen={(r) => { setProfile(null); setRepo(r); }} />
-        ) : repo ? (
-          <RepoView repo={repo} token={token} onProfile={(u) => { setRepo(null); setProfile(u); }} />
-        ) : (
-          <RepoList token={token} onOpen={setRepo} />
-        )}
-      </main>
     </div>
   );
 }
 
-function RepoList({ token, onOpen }: { token: string; onOpen: (r: Repo) => void }) {
+function RepoList({ token, onOpen, mode, onMode }: { token: string; onOpen: (r: Repo) => void; mode: "mine" | "explore"; onMode: (m: "mine" | "explore") => void }) {
   const [q, setQ] = useState("");
   const [repos, setRepos] = useState<Repo[]>([]);
   const [err, setErr] = useState("");
@@ -110,9 +147,6 @@ function RepoList({ token, onOpen }: { token: string; onOpen: (r: Repo) => void 
   useEffect(() => {
     api<{ username?: string; name?: string }[]>("/orgs?limit=50", token).then(setOrgs).catch(() => {});
   }, [token]);
-
-  const [mode, setMode] = useState<"mine" | "explore">("explore");
-  useEffect(() => { if (token) setMode("mine"); }, [!!token]);
 
   const load = useCallback(() => {
     setErr("");
@@ -147,9 +181,9 @@ function RepoList({ token, onOpen }: { token: string; onOpen: (r: Repo) => void 
           })}
         </div>
       )}
-      <div className="mb-4 flex gap-1 border-b border-[#30363d]">
+      <div className="mb-4 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-[#30363d]">
         {([["mine", "My repositories"], ["explore", "Explore projects"]] as const).map(([m, label]) => (
-          <button key={m} onClick={() => setMode(m)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${mode === m ? "border-[#f78166] font-semibold" : "border-transparent text-[#8b949e] hover:text-[#e6edf3]"}`}>{label}</button>
+          <button key={m} onClick={() => onMode(m)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${mode === m ? "border-[#f78166] font-semibold" : "border-transparent text-[#8b949e] hover:text-[#e6edf3]"}`}>{label}</button>
         ))}
       </div>
       <div className="mb-4 flex items-center gap-3">
@@ -275,7 +309,7 @@ function RepoView({ repo, token, onProfile }: { repo: Repo; token: string; onPro
         ))}
         <code className="ml-auto max-w-full truncate rounded-md border border-[#30363d] bg-[#161b22] px-3 py-1 text-xs text-[#8b949e]">git clone {repo.clone_url ?? `${BASE}/${o}/${r}.git`}</code>
       </div>
-      <div className="mb-4 flex gap-1 border-b border-[#30363d]">
+      <div className="mb-4 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-[#30363d]">
         {(["code", "commits", "branches", "pulls", "guide"] as const).map((t) => (
           <button key={t} onClick={() => { setTab(t); if (t !== "pulls") setPrHead(""); }} className={`-mb-px flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm capitalize ${tab === t ? "border-[#f78166] font-semibold" : "border-transparent text-[#8b949e] hover:text-[#e6edf3]"}`}>
             {t === "code" ? <FileIcon size={14} /> : t === "commits" ? <History size={14} /> : t === "branches" ? <GitBranch size={14} /> : null} {t === "pulls" ? "pull requests" : t}

@@ -45,7 +45,8 @@ async function userPassword(id: string) {
 }
 
 function fj(path: string, auth: Auth, init: { method?: string; body?: string } = {}) {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // ngrok shows a warning page to browsers; this header skips it for our server-to-server calls
+  const headers: Record<string, string> = { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1" };
   if (auth === "admin") headers["Authorization"] = `token ${need("FORGEJO_ADMIN_TOKEN")}`;
   else if (typeof auth === "object" && "sudo" in auth) {
     headers["Authorization"] = `token ${need("FORGEJO_ADMIN_TOKEN")}`;

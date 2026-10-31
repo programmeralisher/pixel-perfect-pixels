@@ -35,3 +35,8 @@ Then open a Pull Request on the repo page (J-GIT → Pull requests).
 3. Supabase dashboard > Authentication > Providers: Email is on by default
    (for quick tests turn OFF "Confirm email"). Google needs a Google OAuth client (set up later).
 4. Restart `bun run dev`. These secrets are read only on the server; the browser never gets them.
+
+## Go live from your laptop (demo mode)
+See the chat guide: Forgejo runs in Docker on this laptop, ngrok gives it a fixed public https address,
+and the J-UniVerse site runs on Cloudflare. When the laptop is off, J-GIT is offline (the rest of J-UniVerse and Linkup keep working).
+Start the server with: `powershell -File forgejo\start-jgit-server.ps1`
