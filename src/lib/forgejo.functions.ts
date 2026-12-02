@@ -21,6 +21,19 @@ async function userFromJwt(jwt: string): Promise<User> {
   return data.user;
 }
 
+// J-GIT follows the same rules as J-Linkup: pending/banned accounts are blocked, suspended accounts are read-only.
+async function assertMember(jwt: string, write: boolean) {
+  const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } });
+  const { data, error } = await sb.rpc("my_standing");
+  if (error) return; // safety tables not installed yet: do not lock anyone out
+  const row = (data as { status: string; suspended_until: string | null }[] | null)?.[0];
+  if (!row) return;
+  const expired = row.status === "suspended" && !!row.suspended_until && new Date(row.suspended_until) <= new Date();
+  if (row.status === "pending") throw new Error("Your account is waiting for approval.");
+  if (row.status === "banned") throw new Error("Your account has been restricted.");
+  if (row.status === "suspended" && !expired && write) throw new Error("Your account is suspended, so you can only read for now.");
+}
+
 function checkDomain(user: User) {
   const allowed = (E("ALLOWED_EMAIL_DOMAINS") ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   const email = (user.email ?? "").toLowerCase();
@@ -96,7 +109,11 @@ export const forgejoApi = createServerFn({ method: "POST" })
     const p = data.path;
     if (!/^\/(repos|user|users|orgs)(\/|\?|$)/.test(p) || p.includes("..") || /%2e/i.test(p)) throw new Error("Path not allowed");
     let auth: Auth = "anon";
-    if (data.token) auth = { sudo: await ensureUser(await userFromJwt(data.token)) };
+    if (data.token) {
+      const user = await userFromJwt(data.token);
+      await assertMember(data.token, data.method !== "GET");
+      auth = { sudo: await ensureUser(user) };
+    }
     else if (data.method !== "GET") throw new Error("Please sign in first");
     const r = await fj(p, auth, { method: data.method, ...(data.body !== undefined ? { body: data.body } : {}) });
     return { ok: r.ok, status: r.status, text: await r.text() };
@@ -107,6 +124,7 @@ export const createGitToken = createServerFn({ method: "POST" })
   .validator(z.object({ token: z.string().min(10) }))
   .handler(async ({ data }) => {
     const user = await userFromJwt(data.token);
+    await assertMember(data.token, true);
     const name = await ensureUser(user);
     const r = await fj(`/users/${encodeURIComponent(name)}/tokens`, { basic: `${name}:${await userPassword(user.id)}` }, {
       method: "POST",

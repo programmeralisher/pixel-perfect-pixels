@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Avatar, MINI_COLS, ago, btn, btnPrimary, card, errCls, field, muted, nm, type Mini } from "./lk";
+import { Avatar, MINI_COLS, ago, btn, btnPrimary, card, errCls, field, friendly, muted, nm, type Mini } from "./lk";
 
 type Msg = { id: number; sender: string; receiver: string; body: string; created_at: string; read_at: string | null };
 type Convo = { other: string; last: Msg; unread: number; p: Mini };
@@ -71,7 +71,7 @@ export function Chat({ me, other, onBack, onUser, height = "h-[70vh]", bare }: {
     if (!body) return;
     setText("");
     const { error } = await supabase.from("messages").insert({ sender: me, receiver: other, body });
-    if (error) setErr(error.message); else load();
+    if (error) setErr(friendly(error.message)); else load();
   };
 
   return (

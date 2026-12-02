@@ -3,6 +3,10 @@ import { supabase } from "@/lib/supabase";
 import AppMenu from "./AppMenu";
 import Logo from "./Logo";
 import Dock from "./linkup/Dock";
+import Moderation from "./linkup/Moderation";
+import Settings from "./linkup/Settings";
+import { StatusBanner } from "./linkup/Safety";
+import { DEFAULT_STANDING, LkCtx, type Standing } from "./linkup/ctx";
 import Feed from "./linkup/Feed";
 import Jobs from "./linkup/Jobs";
 import Network from "./linkup/Network";
@@ -15,7 +19,7 @@ const THEMES = {
   dark: { "--lk-bg": "#0d1117", "--lk-card": "#161b22", "--lk-border": "#30363d", "--lk-text": "#e6edf3", "--lk-muted": "#8b949e", "--lk-accent": "#58a6ff", "--lk-primary": "#2f81f7", "--lk-hover": "#21262d", "--lk-input": "#0d1117" },
   light: { "--lk-bg": "#f3f2ef", "--lk-card": "#ffffff", "--lk-border": "#d0d7de", "--lk-text": "#1f2328", "--lk-muted": "#656d76", "--lk-accent": "#0969da", "--lk-primary": "#0a66c2", "--lk-hover": "#eef1f4", "--lk-input": "#ffffff" },
 } as const;
-type Tab = "feed" | "network" | "messages" | "jobs" | "me";
+type Tab = "feed" | "network" | "messages" | "jobs" | "me" | "settings" | "mod";
 
 const ICONS: Record<Tab, string> = {
   feed: "M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z",
@@ -23,6 +27,8 @@ const ICONS: Record<Tab, string> = {
   jobs: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18",
   messages: "M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
   me: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  mod: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
 };
 
 type SP = NonNullable<Mini> & { id: string };
@@ -69,6 +75,7 @@ export default function Linkup() {
   const [meP, setMeP] = useState<Prof | null>(null);
   const [stats, setStats] = useState({ followers: 0, connections: 0, posts: 0 });
   const [refresh, setRefresh] = useState(0);
+  const [standing, setStanding] = useState<Standing>(DEFAULT_STANDING);
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     try { return localStorage.getItem("linkup-theme") === "light" ? "light" : "dark"; } catch { return "dark"; }
   });
@@ -85,6 +92,9 @@ export default function Linkup() {
     (async () => {
       const a = await supabase.from("profiles").select(PROF_COLS).eq("id", me).maybeSingle();
       setMeP(a.data as Prof | null);
+      const st = await supabase.rpc("my_standing");
+      const row = (st.data as { role: Standing["role"]; status: Standing["status"]; status_reason: string | null; suspended_until: string | null }[] | null)?.[0];
+      if (row) setStanding({ role: row.role, status: row.status, reason: row.status_reason, until: row.suspended_until });
       const f = await supabase.from("follows").select("follower", { count: "exact", head: true }).eq("following", me);
       const c = await supabase.from("connections").select("id", { count: "exact", head: true }).eq("status", "accepted");
       const p = await supabase.from("posts").select("id", { count: "exact", head: true }).eq("author", me);
@@ -117,6 +127,8 @@ export default function Linkup() {
   };
   const openMine = () => me && openUser(me);
 
+  const staff = standing.role === "moderator" || standing.role === "admin";
+  const admin = standing.role === "admin";
   const tabs: [Tab, string, number][] = [["feed", "Home", 0], ["network", "Network", invites], ["jobs", "Jobs", 0], ["messages", "Messaging", unread], ["me", "Edit profile", 0]];
   const fullWidth = tab === "messages" && !viewing;
 
@@ -126,9 +138,12 @@ export default function Linkup() {
     : tab === "feed" ? <Feed me={me} meP={meP} onUser={openUser} />
     : tab === "network" ? <Network me={me} onUser={openUser} onChat={openChat} />
     : tab === "jobs" ? <Jobs me={me} onUser={openUser} />
+    : tab === "settings" ? <Settings email={email} />
+    : tab === "mod" && staff ? <Moderation />
     : <MyProfile me={me} email={email} onChanged={() => setRefresh((n) => n + 1)} />;
 
   return (
+    <LkCtx.Provider value={{ me: me ?? "", standing, staff, admin }}>
     <div style={THEMES[theme] as React.CSSProperties} className="fixed inset-0 overflow-auto bg-[var(--lk-bg)] pb-24 font-sans text-[var(--lk-text)]">
       <header className="sticky top-0 z-20 border-b border-[var(--lk-border)] bg-[var(--lk-card)]">
         <div className="mx-auto flex max-w-[1128px] items-center gap-3 px-4 py-2">
@@ -143,11 +158,12 @@ export default function Linkup() {
               </button>
             ))}
           </nav>
-          <AppMenu current="linkup" email={email} avatar={<Avatar p={meP} size={34} />} theme={theme} onToggleTheme={toggle} extra={[{ label: "My profile", onClick: openMine }, { label: "Edit profile", onClick: () => go("me") }]} />
+          <AppMenu current="linkup" email={email} avatar={<Avatar p={meP} size={34} />} theme={theme} onToggleTheme={toggle} extra={[{ label: "My profile", onClick: openMine }, { label: "Edit profile", onClick: () => go("me") }, { label: "Settings & blocked people", onClick: () => go("settings") }, ...(staff ? [{ label: "Moderation", onClick: () => go("mod") }] : [])]} />
         </div>
       </header>
 
       <div className="mx-auto max-w-[1128px] px-4 py-6">
+        {me && <StatusBanner standing={standing} />}
         {!me ? <p className={muted}>Please sign in to use J-Linkup.</p>
           : fullWidth ? <div className="mx-auto max-w-3xl">{content}</div>
           : (
@@ -171,5 +187,6 @@ export default function Linkup() {
       )}
       {me && tab !== "messages" && <Dock me={me} meP={meP} open={dockOpen} setOpen={setDockOpen} chat={dockChat} setChat={setDockChat} unread={unread} onUser={openUser} />}
     </div>
+    </LkCtx.Provider>
   );
 }

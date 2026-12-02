@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { MINI_COLS, ago, btn, btnPrimary, card, errCls, field, link, muted, nm, safe, type Mini } from "./lk";
+import { MINI_COLS, ago, btn, btnPrimary, card, errCls, field, friendly, link, muted, nm, safe, type Mini } from "./lk";
+import { useLk } from "./ctx";
+import { ReportButton, staffRemove } from "./Safety";
 
 type Opp = { id: number; title: string; company: string | null; kind: string; description: string | null; apply_link: string | null; created_at: string; author: string; profiles: Mini };
 const empty = { title: "", company: "", kind: "internship", description: "", apply_link: "" };
@@ -10,13 +12,14 @@ export default function Jobs({ me, onUser }: { me: string; onUser: (id: string) 
   const [f, setF] = useState(empty);
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState("");
+  const { staff } = useLk();
   const load = useCallback(() => {
     supabase.from("opportunities").select(`id, title, company, kind, description, apply_link, created_at, author, profiles!opportunities_author_fkey(${MINI_COLS})`).order("created_at", { ascending: false }).limit(50).then(({ data }) => setList((data ?? []) as unknown as Opp[]));
   }, []);
   useEffect(load, [load]);
   const add = async () => {
     const { error } = await supabase.from("opportunities").insert({ author: me, title: f.title.trim(), company: f.company.trim() || null, kind: f.kind, description: f.description.trim() || null, apply_link: safe(f.apply_link) || null });
-    if (error) return setErr(error.message);
+    if (error) return setErr(friendly(error.message));
     setF(empty); setAdding(false); load();
   };
   const del = async (id: number) => { await supabase.from("opportunities").delete().eq("id", id); load(); };
@@ -44,7 +47,11 @@ export default function Jobs({ me, onUser }: { me: string; onUser: (id: string) 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {safe(o.apply_link) && <a href={safe(o.apply_link)} target="_blank" rel="noreferrer" className={btn}>Apply ↗</a>}
               <span className={`text-xs ${muted}`}>by <button className={link} onClick={() => onUser(o.author)}>{nm(o.profiles)}</button> · {ago(o.created_at)}</span>
-              {o.author === me && <button className={`${btn} ml-auto`} onClick={() => del(o.id)}>Delete</button>}
+              <span className="ml-auto flex gap-2">
+                {o.author === me && <button className={btn} onClick={() => del(o.id)}>Delete</button>}
+                {o.author !== me && <ReportButton kind="opportunity" targetId={String(o.id)} targetUser={o.author} />}
+                {staff && o.author !== me && <button className={btn} onClick={async () => { const e = await staffRemove("opportunity", o.id); if (!e) load(); }}>Remove (mod)</button>}
+              </span>
             </div>
           </div>
         ))}

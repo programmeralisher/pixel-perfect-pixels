@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import Feed from "./Feed";
+import { ReportButton, rpc } from "./Safety";
 import { Avatar, Cover, PROF_COLS, btn, btnPrimary, card, errCls, field, link, muted, nm, prepImage, safe, uploadImage, type Prof } from "./lk";
 
 type Conn = { id: number; requester: string; receiver: string; status: "pending" | "accepted" } | null;
@@ -10,6 +11,7 @@ export function ProfileView({ id, me, onBack, onChat, onUser }: { id: string; me
   const [following, setFollowing] = useState(false);
   const [followers, setFollowers] = useState(0);
   const [conn, setConn] = useState<Conn>(null);
+  const [iBlocked, setIBlocked] = useState(false);
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
@@ -21,6 +23,8 @@ export function ProfileView({ id, me, onBack, onChat, onUser }: { id: string; me
     setFollowing((c.data ?? []).length > 0);
     const d = await supabase.from("connections").select("id, requester, receiver, status").or(`and(requester.eq.${me},receiver.eq.${id}),and(requester.eq.${id},receiver.eq.${me})`).maybeSingle();
     setConn((d.data as Conn) ?? null);
+    const e = await supabase.from("blocks").select("blocked").eq("blocked", id).maybeSingle();
+    setIBlocked(!!e.data);
   }, [id, me]);
   useEffect(() => { load(); }, [load]);
 
@@ -28,6 +32,11 @@ export function ProfileView({ id, me, onBack, onChat, onUser }: { id: string; me
   const follow = () => run(following ? supabase.from("follows").delete().eq("follower", me).eq("following", id) : supabase.from("follows").insert({ follower: me, following: id }));
   const connect = () => run(supabase.from("connections").insert({ requester: me, receiver: id }));
   const remove = () => conn && run(supabase.from("connections").delete().eq("id", conn.id));
+  const block = async () => {
+    if (!window.confirm("Block this person? They won't be able to message you or see your posts, and any connection will be removed.")) return;
+    try { await rpc("block_user", { p_target: id }); load(); } catch (e: any) { setErr(e.message); }
+  };
+  const unblock = async () => { try { await rpc("unblock_user", { p_target: id }); load(); } catch (e: any) { setErr(e.message); } };
   const accept = () => conn && run(supabase.from("connections").update({ status: "accepted" }).eq("id", conn.id));
 
   if (!p) return <p className={muted}>Loading…</p>;
@@ -45,7 +54,13 @@ export function ProfileView({ id, me, onBack, onChat, onUser }: { id: string; me
           <h2 className="text-2xl font-semibold">{nm(p)}</h2>
           {p.headline && <p>{p.headline}</p>}
           <p className={`mt-1 text-xs ${muted}`}>@{p.username}{p.location ? ` · ${p.location}` : ""} · {followers} followers</p>
-          {id !== me && (
+          {id !== me && iBlocked && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <span className={`text-sm ${muted}`}>You blocked this person.</span>
+              <button className={btn} onClick={unblock}>Unblock</button>
+            </div>
+          )}
+          {id !== me && !iBlocked && (
             <div className="mt-4 flex flex-wrap gap-2">
               {!conn && <button className={btnPrimary} onClick={connect}>Connect</button>}
               {conn?.status === "pending" && conn.requester === me && <button className={btn} onClick={remove}>Pending · Withdraw</button>}
@@ -53,6 +68,8 @@ export function ProfileView({ id, me, onBack, onChat, onUser }: { id: string; me
               {conn?.status === "accepted" && <button className={btn} onClick={() => window.confirm("Remove this connection?") && remove()}>✓ Connected</button>}
               <button className={btn} onClick={follow}>{following ? "Following ✓" : "Follow"}</button>
               <button className={btn} onClick={() => onChat(id)}>✉ Message</button>
+              <button className={btn} onClick={block}>Block</button>
+              <ReportButton kind="profile" targetId={id} targetUser={id} />
             </div>
           )}
         </div>

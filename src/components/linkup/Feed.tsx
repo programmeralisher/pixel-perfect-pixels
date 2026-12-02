@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Avatar, MINI_COLS, ago, btn, btnPrimary, card, errCls, field, link, muted, nm, okImg, prepImage, safe, uploadImage, type Mini } from "./lk";
+import { Avatar, MINI_COLS, ago, btn, btnPrimary, card, errCls, field, friendly, link, muted, nm, okImg, prepImage, safe, uploadImage, type Mini } from "./lk";
+import { useLk } from "./ctx";
+import { ReportButton, staffRemove } from "./Safety";
 
 type Post = { id: number; body: string; link: string | null; images: string[] | null; created_at: string; author: string; profiles: Mini; post_likes: { user_id: string }[]; comments: { count: number }[] };
 type Cmt = { id: number; body: string; created_at: string; author: string; profiles: Mini };
@@ -17,6 +19,7 @@ export default function Feed({ me, authorId, onUser, meP }: { me: string; author
   const [expanded, setExpanded] = useState(false);
   const [err, setErr] = useState("");
   const pick = useRef<HTMLInputElement>(null);
+  const { staff } = useLk();
 
   const load = useCallback(async () => {
     let q = supabase.from("posts").select(`id, body, link, images, created_at, author, profiles!posts_author_fkey(${MINI_COLS}), post_likes(user_id), comments(count)`).order("created_at", { ascending: false }).limit(50);
@@ -48,7 +51,7 @@ export default function Feed({ me, authorId, onUser, meP }: { me: string; author
       if (error) throw new Error(error.message);
       setText(""); setUrl(""); setFiles([]); setExpanded(false);
       await load();
-    } catch (e: any) { setErr(e.message); }
+    } catch (e: any) { setErr(friendly(e.message)); }
     setBusy(false);
   };
 
@@ -132,7 +135,11 @@ export default function Feed({ me, authorId, onUser, meP }: { me: string; author
               <div className="mt-3 flex gap-2">
                 <button className={btn} onClick={() => like(p)}>{p.post_likes.some((l) => l.user_id === me) ? "♥" : "♡"} {p.post_likes.length}</button>
                 <button className={btn} onClick={() => setOpen(open === p.id ? null : p.id)}>💬 {p.comments[0]?.count ?? 0}</button>
-                {p.author === me && <button className={`${btn} ml-auto`} onClick={() => del(p)}>Delete</button>}
+                <span className="ml-auto flex gap-2">
+                  {p.author === me && <button className={btn} onClick={() => del(p)}>Delete</button>}
+                  {p.author !== me && <ReportButton kind="post" targetId={String(p.id)} targetUser={p.author} />}
+                  {staff && p.author !== me && <button className={btn} onClick={async () => { const e = await staffRemove("post", p.id); if (e && e !== "cancelled") setErr(e); else if (!e) load(); }}>Remove (mod)</button>}
+                </span>
               </div>
               {open === p.id && <Comments postId={p.id} me={me} onUser={onUser} onChange={load} />}
             </div>
@@ -146,6 +153,7 @@ export default function Feed({ me, authorId, onUser, meP }: { me: string; author
 function Comments({ postId, me, onUser, onChange }: { postId: number; me: string; onUser: (id: string) => void; onChange: () => void }) {
   const [list, setList] = useState<Cmt[]>([]);
   const [text, setText] = useState("");
+  const { staff } = useLk();
   const load = useCallback(() => {
     supabase.from("comments").select(`id, body, created_at, author, profiles!comments_author_fkey(${MINI_COLS})`).eq("post_id", postId).order("created_at").then(({ data }) => setList((data ?? []) as unknown as Cmt[]));
   }, [postId]);
@@ -164,6 +172,8 @@ function Comments({ postId, me, onUser, onChange }: { postId: number; me: string
             <button className={`font-semibold ${link}`} onClick={() => onUser(c.author)}>{nm(c.profiles)}</button>
             <span className={`ml-2 text-xs ${muted}`}>{ago(c.created_at)}</span>
             {c.author === me && <button className={`ml-2 text-xs ${muted}`} onClick={() => del(c.id)}>delete</button>}
+            {c.author !== me && <span className="ml-2"><ReportButton kind="comment" targetId={String(c.id)} targetUser={c.author} subtle /></span>}
+            {staff && c.author !== me && <button className={`ml-2 text-xs ${muted}`} onClick={async () => { const e = await staffRemove("comment", c.id); if (!e) { load(); onChange(); } }}>remove (mod)</button>}
             <p className="whitespace-pre-wrap">{c.body}</p>
           </div>
         </div>

@@ -15,6 +15,12 @@ export const muted = "text-[var(--lk-muted)]";
 export const link = "text-[var(--lk-accent)] hover:underline";
 export const errCls = "mb-4 rounded-md border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-500";
 
+// Turn raw database errors into something a student can understand
+export const friendly = (m: string) =>
+  /row-level security|permission denied/i.test(m)
+    ? "Your account can't do that right now. It may be waiting for approval or suspended, or this person may be unavailable."
+    : m;
+
 export const nm = (p: Mini | undefined) => p?.full_name || p?.username || "Student";
 export const safe = (u?: string | null) => (u && /^https?:\/\//i.test(u) ? u : "");
 // Only images that live in OUR Supabase storage are rendered
